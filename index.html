@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G Day - 루틴 관리 대시보드</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-hover:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .routine-card {
+            transition: all 0.3s ease;
+        }
+        .modal-overlay {
+            backdrop-filter: blur(4px);
+        }
+        .time-slot {
+            transition: all 0.2s ease;
+        }
+        .time-slot:hover {
+            background: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    
+    <!-- Navigation -->
+    <nav class="gradient-bg text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <h1 class="text-2xl font-bold">G Day</h1>
+                    <span class="ml-3 text-sm opacity-90">Good Day Routine Manager</span>
+                </div>
+                <div class="flex space-x-4">
+                    <button onclick="showView('dashboard')" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition" id="nav-dashboard">
+                        📊 대시보드
+                    </button>
+                    <button onclick="showView('routines')" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition" id="nav-routines">
+                        📋 루틴 목록
+                    </button>
+                    <button onclick="showView('captures')" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition" id="nav-captures">
+                        📸 캡처 히스토리
+                    </button>
+                    <button onclick="openProgramInfoModal()" class="px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition">
+                        ℹ️ 프로그램 정보
+                    </button>
+                    <button onclick="openRoutineModal()" class="px-4 py-2 bg-white text-purple-600 rounded-lg font-semibold hover:bg-opacity-90 transition">
+                        ➕ 새 루틴
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Dashboard View -->
+        <div id="view-dashboard" class="view-container">
+            <!-- Stats Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow-md p-6 card-hover routine-card">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">전체 루틴</p>
+                            <p class="text-3xl font-bold text-purple-600" id="stat-total">0</p>
+                        </div>
+                        <div class="text-4xl">📝</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6 card-hover routine-card">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">활성 루틴</p>
+                            <p class="text-3xl font-bold text-green-600" id="stat-active">0</p>
+                        </div>
+                        <div class="text-4xl">✅</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6 card-hover routine-card">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">오늘 예정</p>
+                            <p class="text-3xl font-bold text-blue-600" id="stat-today">0</p>
+                        </div>
+                        <div class="text-4xl">🗓️</div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6 card-hover routine-card">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-500 text-sm">가장 빠른 루틴</p>
+                            <p class="text-2xl font-bold text-orange-600" id="stat-earliest">--:--</p>
+                        </div>
+                        <div class="text-4xl">⏰</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h3 class="text-lg font-semibold mb-4">시간대별 루틴 분포</h3>
+                    <div style="height: 300px;">
+                        <canvas id="timeDistributionChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h3 class="text-lg font-semibold mb-4">앱 카테고리별 사용</h3>
+                    <div style="height: 300px;">
+                        <canvas id="appCategoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Today's Schedule -->
+            <div class="bg-white rounded-xl shadow-md p-6">
+                <h3 class="text-xl font-semibold mb-4">📅 오늘의 루틴 타임라인</h3>
+                <div id="todayTimeline" class="space-y-3">
+                    <!-- Timeline items will be inserted here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Routines List View -->
+        <div id="view-routines" class="view-container hidden">
+            <!-- Filter Bar -->
+            <div class="bg-white rounded-xl shadow-md p-6 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">검색</label>
+                        <input type="text" id="filter-search" placeholder="루틴 이름 검색..." 
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">상태</label>
+                        <select id="filter-status" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                            <option value="all">전체</option>
+                            <option value="active">활성</option>
+                            <option value="inactive">비활성</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">요일</label>
+                        <select id="filter-day" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                            <option value="all">전체</option>
+                            <option value="Mon">월</option>
+                            <option value="Tue">화</option>
+                            <option value="Wed">수</option>
+                            <option value="Thu">목</option>
+                            <option value="Fri">금</option>
+                            <option value="Sat">토</option>
+                            <option value="Sun">일</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">정렬</label>
+                        <select id="filter-sort" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                            <option value="time">시간순</option>
+                            <option value="name">이름순</option>
+                            <option value="created">최신순</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Routines Grid -->
+            <div id="routinesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Routine cards will be inserted here -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden text-center py-12">
+                <div class="text-6xl mb-4">📭</div>
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">루틴이 없습니다</h3>
+                <p class="text-gray-500 mb-6">새 루틴을 추가하여 하루를 계획해보세요!</p>
+                <button onclick="openRoutineModal()" class="px-6 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition">
+                    ➕ 첫 루틴 만들기
+                </button>
+            </div>
+        </div>
+
+        <!-- Captures View -->
+        <div id="view-captures" class="view-container hidden">
+            <!-- Stats Bar -->
+            <div class="bg-white rounded-xl shadow-md p-6 mb-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">📸 캡처 히스토리</h2>
+                        <p class="text-gray-500 mt-1">루틴 실행으로 캡처된 웹페이지 스크린샷</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-3xl font-bold text-purple-600" id="total-captures">0</p>
+                        <p class="text-sm text-gray-500">총 캡처 수</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Captures Grid -->
+            <div id="capturesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Capture cards will be inserted here -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="capturesEmptyState" class="hidden text-center py-12">
+                <div class="text-6xl mb-4">📷</div>
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">캡처가 없습니다</h3>
+                <p class="text-gray-500 mb-6">루틴을 실행하여 첫 캡처를 만들어보세요!</p>
+                <button onclick="showView('routines')" class="px-6 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition">
+                    📋 루틴 목록 보기
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Routine Modal -->
+    <div id="routineModal" class="hidden fixed inset-0 z-50 overflow-y-auto modal-overlay bg-black bg-opacity-50">
+        <div class="flex items-center justify-center min-h-screen px-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold" id="modalTitle">새 루틴 추가</h2>
+                    <button onclick="closeRoutineModal()" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+                </div>
+
+                <form id="routineForm" class="space-y-6">
+                    <!-- Routine Name -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">루틴 이름 *</label>
+                        <input type="text" id="routine-name" required 
+                            placeholder="예: 출근 준비, 저녁 운동" 
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    </div>
+
+                    <!-- Time -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">실행 시간 *</label>
+                        <input type="time" id="routine-time" required 
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                    </div>
+
+                    <!-- App Selection -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">앱 선택 *</label>
+                        <select id="routine-app" required 
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                            <option value="">앱을 선택하세요</option>
+                        </select>
+                    </div>
+
+                    <!-- Days Selection -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">반복 요일 *</label>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Mon">
+                                <span class="ml-2">월</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Tue">
+                                <span class="ml-2">화</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Wed">
+                                <span class="ml-2">수</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Thu">
+                                <span class="ml-2">목</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Fri">
+                                <span class="ml-2">금</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Sat">
+                                <span class="ml-2">토</span>
+                            </label>
+                            <label class="flex items-center px-4 py-2 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50">
+                                <input type="checkbox" class="day-checkbox" value="Sun">
+                                <span class="ml-2">일</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Options -->
+                    <div class="space-y-3 bg-gray-50 p-4 rounded-lg">
+                        <label class="flex items-center cursor-pointer">
+                            <input type="checkbox" id="routine-auto-launch" checked class="w-5 h-5 text-purple-600 rounded focus:ring-purple-500">
+                            <span class="ml-3 text-sm font-medium text-gray-700">🚀 자동 실행 활성화</span>
+                        </label>
+                        <label class="flex items-center cursor-pointer">
+                            <input type="checkbox" id="routine-capture" checked class="w-5 h-5 text-purple-600 rounded focus:ring-purple-500">
+                            <span class="ml-3 text-sm font-medium text-gray-700">📸 화면 캡처</span>
+                        </label>
+                        <label class="flex items-center cursor-pointer">
+                            <input type="checkbox" id="routine-ai-summary" checked class="w-5 h-5 text-purple-600 rounded focus:ring-purple-500">
+                            <span class="ml-3 text-sm font-medium text-gray-700">🧠 AI 요약 생성</span>
+                        </label>
+                    </div>
+
+                    <!-- Active Status -->
+                    <div>
+                        <label class="flex items-center cursor-pointer">
+                            <input type="checkbox" id="routine-active" checked class="w-6 h-6 text-green-600 rounded focus:ring-green-500">
+                            <span class="ml-3 text-sm font-medium text-gray-700">✅ 이 루틴 활성화</span>
+                        </label>
+                    </div>
+
+                    <!-- Buttons -->
+                    <div class="flex space-x-4 pt-4">
+                        <button type="submit" class="flex-1 px-6 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition">
+                            저장
+                        </button>
+                        <button type="button" onclick="closeRoutineModal()" class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
+                            취소
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Program Info Modal -->
+    <div id="programInfoModal" class="hidden fixed inset-0 z-50 overflow-y-auto modal-overlay bg-black bg-opacity-50">
+        <div class="flex items-center justify-center min-h-screen px-4 py-8">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+                <!-- Header -->
+                <div class="gradient-bg text-white p-6 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-3xl font-bold mb-2">G Day 프로그램 정보</h2>
+                        <p class="text-sm opacity-90">바이브코딩 프롬프트 기반 개발 히스토리</p>
+                    </div>
+                    <button onclick="closeProgramInfoModal()" class="text-white hover:text-gray-200 text-3xl leading-none">&times;</button>
+                </div>
+
+                <!-- Content -->
+                <div class="flex-1 overflow-y-auto p-6">
+                    <!-- Program Overview -->
+                    <div class="mb-8 bg-gradient-to-r from-purple-50 to-blue-50 p-6 rounded-xl">
+                        <h3 class="text-xl font-bold text-gray-800 mb-3 flex items-center">
+                            <span class="text-2xl mr-2">🚀</span>
+                            프로그램 개요
+                        </h3>
+                        <div class="space-y-2 text-gray-700">
+                            <p><strong>프로젝트명:</strong> G Day (Good Day Routine Manager)</p>
+                            <p><strong>버전:</strong> v1.0</p>
+                            <p><strong>개발 방식:</strong> 바이브코딩 프롬프트 기반 개발</p>
+                            <p><strong>생성일:</strong> 2025.11.09</p>
+                            <p><strong>기술 스택:</strong> HTML5, Tailwind CSS, JavaScript ES6+, Chart.js</p>
+                        </div>
+                    </div>
+
+                    <!-- Development History -->
+                    <div class="mb-6">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                            <span class="text-2xl mr-2">📝</span>
+                            개발 히스토리 (프롬프트 기반)
+                        </h3>
+                        <div class="space-y-4" id="promptHistory">
+                            <!-- Timeline items will be inserted here -->
+                        </div>
+                    </div>
+
+                    <!-- Features Summary -->
+                    <div class="bg-gray-50 p-6 rounded-xl">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                            <span class="text-2xl mr-2">✨</span>
+                            구현된 주요 기능
+                        </h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="flex items-start">
+                                <span class="text-green-500 mr-2">✅</span>
+                                <div>
+                                    <strong>루틴 관리 시스템</strong>
+                                    <p class="text-sm text-gray-600">CRUD 완전 구현</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-green-500 mr-2">✅</span>
+                                <div>
+                                    <strong>대시보드 & 통계</strong>
+                                    <p class="text-sm text-gray-600">실시간 차트 시각화</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-green-500 mr-2">✅</span>
+                                <div>
+                                    <strong>필터링 & 검색</strong>
+                                    <p class="text-sm text-gray-600">다양한 조건 필터</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start">
+                                <span class="text-green-500 mr-2">✅</span>
+                                <div>
+                                    <strong>반응형 디자인</strong>
+                                    <p class="text-sm text-gray-600">모바일/태블릿 지원</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="border-t border-gray-200 p-4 bg-gray-50">
+                    <button onclick="closeProgramInfoModal()" class="w-full px-6 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition">
+                        닫기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Routine Execution Modal (with iframe preview) -->
+    <div id="executionModal" class="hidden fixed inset-0 z-50 overflow-y-auto modal-overlay bg-black bg-opacity-50">
+        <div class="flex items-center justify-center min-h-screen px-4 py-8">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-6xl w-full max-h-[95vh] overflow-hidden flex flex-col">
+                <!-- Header -->
+                <div class="gradient-bg text-white p-6 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold mb-1" id="exec-routine-name">루틴 실행</h2>
+                        <p class="text-sm opacity-90" id="exec-app-name">웹페이지를 로딩 중...</p>
+                    </div>
+                    <button onclick="closeExecutionModal()" class="text-white hover:text-gray-200 text-3xl leading-none">&times;</button>
+                </div>
+
+                <!-- iframe Preview -->
+                <div class="flex-1 overflow-hidden bg-gray-100 relative" style="min-height: 500px;">
+                    <div id="loading-indicator" class="absolute inset-0 flex items-center justify-center bg-white bg-opacity-90 z-10">
+                        <div class="text-center">
+                            <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-purple-600 mx-auto mb-4"></div>
+                            <p class="text-gray-600 font-medium">웹페이지 로딩 중...</p>
+                        </div>
+                    </div>
+                    <iframe id="preview-iframe" class="w-full h-full border-0" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+                </div>
+
+                <!-- Action Bar -->
+                <div class="border-t border-gray-200 p-4 bg-gray-50 flex gap-4">
+                    <button onclick="captureScreen()" class="flex-1 px-6 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition flex items-center justify-center">
+                        <span class="text-xl mr-2">📸</span>
+                        화면 캡처
+                    </button>
+                    <button onclick="reloadPreview()" class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
+                        🔄 새로고침
+                    </button>
+                    <button onclick="closeExecutionModal()" class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
+                        닫기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Capture Detail Modal -->
+    <div id="captureDetailModal" class="hidden fixed inset-0 z-50 overflow-y-auto modal-overlay bg-black bg-opacity-90">
+        <div class="flex items-center justify-center min-h-screen px-4 py-8">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[95vh] overflow-hidden flex flex-col">
+                <!-- Header -->
+                <div class="bg-gray-800 text-white p-6 flex justify-between items-center">
+                    <div>
+                        <h2 class="text-2xl font-bold mb-1" id="detail-routine-name">캡처 상세</h2>
+                        <p class="text-sm opacity-90" id="detail-timestamp">2025-11-09 14:30</p>
+                    </div>
+                    <button onclick="closeCaptureDetailModal()" class="text-white hover:text-gray-200 text-3xl leading-none">&times;</button>
+                </div>
+
+                <!-- Image Display -->
+                <div class="flex-1 overflow-auto bg-gray-100 p-6">
+                    <img id="detail-image" src="" alt="Captured Screenshot" class="w-full rounded-lg shadow-lg">
+                </div>
+
+                <!-- Info & Actions -->
+                <div class="border-t border-gray-200 p-6 bg-white">
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <p class="text-sm text-gray-500">루틴</p>
+                            <p class="font-semibold" id="detail-routine-info">-</p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-gray-500">웹사이트</p>
+                            <p class="font-semibold" id="detail-url-info">-</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-4">
+                        <button onclick="downloadCapture()" class="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition">
+                            💾 이미지 다운로드
+                        </button>
+                        <button onclick="deleteCapture()" class="px-6 py-3 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition">
+                            🗑️ 삭제
+                        </button>
+                        <button onclick="closeCaptureDetailModal()" class="px-6 py-3 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
+                            닫기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
